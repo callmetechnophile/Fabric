@@ -1,0 +1,51 @@
+# Update at the start of every R0 acquisition run.
+# "Latest" means latest upstream revision observed at acquisition time.
+# Never use a moving branch name as the only reproducibility identifier.
+
+project: GFL Versho
+phase: R0
+source_policy: latest-upstream-pinned-by-commit
+acquired_at_utc: "UNSET"
+host:
+  os: "UNSET"
+  architecture: "UNSET"
+  kernel: "UNSET"
+  cpu: "UNSET"
+  memory: "UNSET"
+
+targets:
+  rustc:
+    repository: "https://github.com/rust-lang/rust"
+    tracking_branch: "main"
+    commit: "UNSET"
+    version_output: "UNSET"
+    configure_options: "UNSET"
+    build_command: "UNSET"
+  julia:
+    repository: "https://github.com/JuliaLang/julia"
+    tracking_branch: "master"
+    commit: "UNSET"
+    version_output: "UNSET"
+    configure_options: "UNSET"
+    build_command: "UNSET"
+  gfortran:
+    repository: "https://gcc.gnu.org/git/gcc.git"
+    tracking_branch: "master"
+    commit: "UNSET"
+    version_output: "UNSET"
+    configure_options: "UNSET"
+    build_command: "UNSET"
+  flang:
+    repository: "https://github.com/llvm/llvm-project"
+    tracking_branch: "main"
+    commit: "UNSET"
+    version_output: "UNSET"
+    configure_options: "UNSET"
+    build_command: "UNSET"
+
+artifacts:
+  build_logs: "UNSET"
+  compiler_dumps: "UNSET"
+  assembly: "UNSET"
+  benchmark_results: "UNSET"
+  experiment_reports: "UNSET"
