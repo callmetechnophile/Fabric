@@ -1,6 +1,6 @@
 # GFL Versho R0 — Compiler Archaeology
 
-**Status:** Research plan. No compiler integration is claimed as implemented.  
+**Status:** Interim R0 evidence recorded (2026-12-23); full source-from-scratch builds and Julia/GFortran targets remain `BLOCKED`.  
 **Primary strategy:** B — internal compiler integration.  
 **Fallback:** A — compiler orchestration, only at boundaries that fail feasibility gates.
 

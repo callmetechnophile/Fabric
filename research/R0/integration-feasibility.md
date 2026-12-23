@@ -44,13 +44,13 @@ FIR is an MLIR dialect with Fortran-specific semantics and invariants. MLIR veri
 4. If no reasonable internal boundary passes, compile that component through its existing toolchain and connect at a stable binary boundary.
 5. Record fallback per boundary; do not discard successful deep integrations in other compilers.
 
-## Final R0 decision table
+## Final R0 decision table (evidence as of 2026-12-23)
 
 | Target | Chosen boundary | G1 | G2 | G3 | G4 | G5 | G6 | G7 | Decision |
 |---|---|---|---|---|---|---|---|---|---|
-| rustc | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | BLOCKED |
-| Julia | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | BLOCKED |
-| GFortran | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | BLOCKED |
-| Flang | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | BLOCKED |
+| rustc | `rustc_private` / MIR (nightly); `staticlib` C-ABI baseline | BLOCKED | BLOCKED | BLOCKED | PARTIAL | PASS (ABI) | PASS (ELF64) | BLOCKED | PARTIAL |
+| Julia | `Compiler.IRCode` (source-mapped only) | BLOCKED | BLOCKED | BLOCKED | BLOCKED | BLOCKED | BLOCKED | BLOCKED | BLOCKED |
+| GFortran | GENERIC/GIMPLE / GCC plugin (source-mapped only) | BLOCKED | BLOCKED | BLOCKED | BLOCKED | BLOCKED | BLOCKED | BLOCKED | BLOCKED |
+| Flang | MLIR/FIR via `-fc1 -x mlir` (`FrontendActions.cpp:223`) | PASS | PASS | PASS | PASS | PASS | PARTIAL | BLOCKED | PARTIAL |
 
-All targets begin as BLOCKED until experiments provide evidence.
+`PASS` entries reflect executed reproducible runs recorded in [experiment-log.md](experiment-log.md) and PRs #2–#7. `BLOCKED` indicates missing toolchain/components (`julia`, `gfortran`, nightly `rustc-dev`) or unexecuted source-from-scratch rebuilds (`G7`). No target has achieved full G1–G7 deep-integration sign-off yet.
