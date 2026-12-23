@@ -1,0 +1,63 @@
+programme: GFL Versho
+phase: R0
+source_policy: latest-upstream-pinned-by-commit
+acquired_at_utc: "2026-12-23T14:25:58Z"
+acquisition_note: "Upstream HEAD commit SHAs pinned via git ls-remote; full source trees not cloned locally due to multi-GB size; targeted files verified via GitHub REST API at pinned SHAs."
+host:
+  os: "Windows 11 Pro Insider Preview 10.0.29728 (Build 29728) + WSL2 Debian GNU/Linux 13 (trixie)"
+  architecture: "x86_64"
+  kernel: "6.18.64.2-microsoft-standard-WSL2"
+  cpu: "AMD Ryzen 7 250 w/ Radeon 780M Graphics (8 cores / 16 logical)"
+  memory: "23.31 GiB host (11 GiB allocated to WSL2)"
+
+local_toolchains:
+  wsl_debian_13:
+    rustc: "rustc 1.100.1 (20ddd0171 2026-11-25) / host x86_64-unknown-linux-gnu"
+    cargo: "cargo 1.100.1 (3acc79c0c 2026-11-05)"
+    gcc: "gcc (Debian 14.2.0-19) 14.2.0"
+    binutils: "GNU Binutils 2.44 (ld, objdump, readelf, nm)"
+    cmake: "3.31.6"
+    make: "GNU Make 4.4.1"
+    python3: "3.13.5"
+    missing: ["julia", "gfortran", "flang", "clang", "llvm-config", "ninja"]
+  windows_host:
+    rustc: "rustc 1.100.0 (0ef1bc386059596dada8fb65b50425aab2ea637a) / LLVM 23.1.5 / x86_64-pc-windows-gnu"
+    flang: "flang 23.1.6 (5b10d2d74929eae78912771222c9855af97496f4) / x86_64-pc-windows-msvc"
+    clang: "clang 23.1.6 (5b10d2d74929eae78912771222c9855af97496f4) / x86_64-pc-windows-msvc"
+
+targets:
+  rustc:
+    repository: "https://github.com/rust-lang/rust"
+    tracking_branch: "main"
+    commit: "f516a2cf64d7968acca0ca006efd395506af700e"
+    version_output: "rustc 1.100.1 (20ddd0171 2026-11-25) [installed binary]; upstream main pinned at f516a2cf64d7"
+    configure_options: "UNBUILT (source tree not cloned; using installed stable-x86_64-unknown-linux-gnu)"
+    build_command: "BLOCKED (source-from-scratch build deferred; binary baseline executed)"
+  julia:
+    repository: "https://github.com/JuliaLang/julia"
+    tracking_branch: "master"
+    commit: "cd59d46d14f8cb4b9badba9d258bb8d1b212db2f"
+    version_output: "NOT INSTALLED (no apt candidate in Debian 13)"
+    configure_options: "BLOCKED"
+    build_command: "BLOCKED"
+  gfortran:
+    repository: "https://gcc.gnu.org/git/gcc.git"
+    tracking_branch: "master"
+    commit: "74a0d3448b53d1b04d9b54ba88914dc107c43ca4"
+    version_output: "NOT INSTALLED (Debian 13 apt candidate: 4:14.2.0-1; C baseline run via gcc 14.2.0)"
+    configure_options: "BLOCKED"
+    build_command: "BLOCKED"
+  flang:
+    repository: "https://github.com/llvm/llvm-project"
+    tracking_branch: "main"
+    commit: "a60aa0d81a4e8a6c5985da69334dd0ae30bf6fa6"
+    version_output: "flang 23.1.6 (5b10d2d74929eae78912771222c9855af97496f4) [Windows binary; cross-emits x86_64-unknown-linux-gnu ELF64]"
+    configure_options: "UNBUILT (source tree not cloned; using installed Windows binary)"
+    build_command: "BLOCKED (source-from-scratch build deferred; binary baseline and I04 FIR probe executed)"
+
+artifacts:
+  build_logs: "research/roadmap/r0-1.md (PR #2)"
+  compiler_dumps: "research/evidence/r0-2/ (PR #3)"
+  assembly: "research/evidence/r0-2/ (PR #3)"
+  benchmark_results: "research/evidence/r0-2/ (PR #3)"
+  experiment_reports: "research/evidence/r0-3..r0-6/ (PRs #4-#7)"
