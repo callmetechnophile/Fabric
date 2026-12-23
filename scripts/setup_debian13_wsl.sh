@@ -10,6 +10,7 @@ if [[ ! -r /etc/os-release ]]; then
   exit 1
 fi
 
+# shellcheck source=/dev/null
 . /etc/os-release
 if [[ "${ID:-}" != "debian" || "${VERSION_ID:-}" != "13" ]]; then
   echo "Expected Debian 13 (Trixie); detected ${PRETTY_NAME:-unknown}." >&2
@@ -18,17 +19,17 @@ if [[ "${ID:-}" != "debian" || "${VERSION_ID:-}" != "13" ]]; then
 fi
 
 if ! grep -qiE 'microsoft|wsl' /proc/version 2>/dev/null; then
-  echo "Warning: WSL was not detected. Continuing with Debian 13 packages."
+  echo "Warning: WSL was not detected. Continuing with Debian 13 packages." >&2
 fi
 
 if [[ "${EUID}" -eq 0 ]]; then
-  APT=(apt-get)
+  APT=(env DEBIAN_FRONTEND=noninteractive apt-get)
 else
   if ! command -v sudo >/dev/null 2>&1; then
     echo "Install sudo or run this script as root." >&2
     exit 1
   fi
-  APT=(sudo apt-get)
+  APT=(sudo env DEBIAN_FRONTEND=noninteractive apt-get)
 fi
 
 "${APT[@]}" update

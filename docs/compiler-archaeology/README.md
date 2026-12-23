@@ -83,6 +83,8 @@ Do not promote a stage to `[SRC]` based only on a directory name or symbol searc
 
 ## Documents
 
-- `COMPILER_SUBSYSTEM_INVENTORY.md` — comparative subsystem map and source questions.
-- `REVERSE_ENGINEERING_LOG.md` — per-stage evidence record.
-- `SOURCE_ACQUISITION_STATUS.md` — checkout/build status and revision tracking.
+- [COMPILER_SUBSYSTEM_INVENTORY.md](../../research/compiler-archaeology/COMPILER_SUBSYSTEM_INVENTORY.md) — comparative subsystem map and source questions.
+- [REVERSE_ENGINEERING_LOG.md](../../research/compiler-archaeology/REVERSE_ENGINEERING_LOG.md) — per-stage evidence record.
+- [SOURCE_ACQUISITION_STATUS.md](../../research/compiler-archaeology/SOURCE_ACQUISITION_STATUS.md) — checkout/build status and revision tracking.
+
+Shell scripts under `scripts/` are enforced as LF via `.gitattributes`, and the default checkout directory `/sources/` is ignored via `.gitignore`.
