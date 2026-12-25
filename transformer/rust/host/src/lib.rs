@@ -11,6 +11,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use mtx_protocol::{
     recv_response, send_request, validate_response_for_request, ProtocolError, Request, Response,
+    MAX_PROTOCOL_INT,
 };
 use mtx_shm::{ShmError, ShmSession};
 use mtx_tensor::{StatusCode, TensorDescriptor};
@@ -343,7 +344,11 @@ impl WorkerHandle {
 
     fn alloc_request_id(&mut self) -> u64 {
         let id = self.next_request_id;
-        self.next_request_id = self.next_request_id.wrapping_add(1).max(1);
+        if self.next_request_id >= MAX_PROTOCOL_INT {
+            self.next_request_id = 1;
+        } else {
+            self.next_request_id += 1;
+        }
         id
     }
 

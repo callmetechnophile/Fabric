@@ -258,6 +258,66 @@ fn me1_rust_julia_roundtrip_layouts_and_guards() {
     assert_eq!(resp.status_code(), Some(StatusCode::ErrInvalidDescriptor));
     assert!(resp.released);
 
+    // 5b. Signed 64-bit integer boundary checks end-to-end across Rust <-> Julia
+    let max_i64_ping = Request::ping(mtx_protocol::MAX_PROTOCOL_INT);
+    let resp = worker.send_raw_request(&max_i64_ping).unwrap();
+    assert!(resp.is_ok());
+    assert_eq!(resp.request_id, mtx_protocol::MAX_PROTOCOL_INT);
+
+    let max_seed_handle = shm.allocate("max_seed_buf", 128).unwrap();
+    let max_seed_desc = TensorDescriptor::new_contiguous_f32(
+        "max_seed_buf",
+        max_seed_handle.generation,
+        0,
+        max_seed_handle.capacity_bytes,
+        vec![4],
+        ContiguousLayout::RowMajor,
+        AccessMode::ReadWrite,
+    )
+    .unwrap();
+    let w_max_seed = worker
+        .test_pattern_write(&mut shm, &max_seed_desc, mtx_protocol::MAX_PROTOCOL_INT)
+        .expect("write with seed=i64::MAX must succeed");
+    assert_eq!(w_max_seed.elements_processed, 4);
+    let v_max_seed = worker
+        .test_pattern_verify(&mut shm, &max_seed_desc, mtx_protocol::MAX_PROTOCOL_INT)
+        .expect("verify with seed=i64::MAX must succeed");
+    assert_eq!(v_max_seed.elements_processed, 4);
+    shm.remove_region("max_seed_buf", max_seed_handle.generation)
+        .unwrap();
+
+    for (raw_json, expected_status) in [
+        (
+            br#"{"protocol_major":1,"protocol_minor":0,"request_id":9223372036854775808,"op":"ping","tensors":[]}"#.as_slice(),
+            StatusCode::ErrMalformedMessage,
+        ),
+        (
+            br#"{"protocol_major":1,"protocol_minor":0,"request_id":905,"op":"ping","tensors":[],"seed":9223372036854775808}"#.as_slice(),
+            StatusCode::ErrMalformedMessage,
+        ),
+        (
+            br#"{"protocol_major":1,"protocol_minor":0,"request_id":-1,"op":"ping","tensors":[]}"#.as_slice(),
+            StatusCode::ErrMalformedMessage,
+        ),
+        (
+            br#"{"protocol_major":1,"protocol_minor":0,"request_id":1.0,"op":"ping","tensors":[]}"#.as_slice(),
+            StatusCode::ErrMalformedMessage,
+        ),
+        (
+            br#"{"protocol_major":1,"protocol_minor":0,"request_id":906,"op":"test_pattern_verify","tensors":[{"abi_major":1,"abi_minor":0,"region_id":"strided_r2","generation":1,"offset_bytes":0,"capacity_bytes":64,"rank":1,"dims":[9223372036854775808],"strides":[1],"dtype":"f32","access":"read_only","alignment":64}],"seed":1}"#.as_slice(),
+            StatusCode::ErrInvalidDescriptor,
+        ),
+    ] {
+        let resp = worker.send_raw_frame_and_recv(raw_json).unwrap();
+        assert_eq!(
+            resp.status_code(),
+            Some(expected_status),
+            "payload={}",
+            String::from_utf8_lossy(raw_json)
+        );
+        assert!(resp.released);
+    }
+
     // 6. Clean shutdown removes socket & cleanup removes /dev/shm dir
     worker.shutdown().expect("clean shutdown");
     shm.cleanup().expect("clean shm");

@@ -56,9 +56,20 @@ Unknown fields are rejected. `request_id` in the response must match the request
 - `released`: `true` guarantees the worker has released all shared-memory mappings and closed file descriptors for the request before sending the response.
 - `message`: UTF-8 diagnostic string truncated to at most 1024 bytes.
 
-## Integer Range Interoperability Note
+## Strict Signed 64-Bit Integer Contract
 
-`JSON3.jl` parses JSON integers exceeding `Int64::MAX` (`2^63 - 1`) as `Float64`. The Julia worker strictly rejects non-integer JSON values so silent precision loss cannot occur. Control-plane integer fields (`request_id`, `generation`, `offset_bytes`, `capacity_bytes`, `dims`, `strides`, `seed`) should remain in `0..=i64::MAX` (`0..=9_223_372_036_854_775_807`).
+`JSON3.jl` (`v1.14.4`) decodes JSON integers greater than `Int64::MAX` (`2^63 - 1`) as `Float64` (losing precision) and coerces integral float/exponent tokens such as `1.0` and `1e2` to `Int64`. To guarantee exact, lossless cross-language integer representation, every integer field in the control-plane protocol must satisfy:
+
+- **Constant:** `MAX_PROTOCOL_INT = 9_223_372_036_854_775_807` (`i64::MAX` / `typemax(Int64)`).
+- **Allowed range & grammar:** `0..=MAX_PROTOCOL_INT`, matching exact JSON integer lexemes `^(0|[1-9][0-9]*)$` (optional `null` permitted only for `seed`).
+- **Covered fields:**
+  - Envelope: `protocol_major`, `protocol_minor`, `request_id`, `seed`, `elements_processed`.
+  - Tensor descriptors: `abi_major`, `abi_minor`, `generation`, `offset_bytes`, `capacity_bytes`, `rank`, `dims[*]`, `strides[*]`, `alignment`.
+- **Rejection rules:**
+  - Negative integers (`< 0`), integers `> MAX_PROTOCOL_INT` (including `i64::MAX + 1` and `u64::MAX`), floating-point/exponent tokens (`1.0`, `1.5`, `1e2`), booleans (`true`, `false`), strings (`"1"`), and `null` (except `"seed": null`) are strictly rejected.
+  - Rust `mtx-protocol::send_request`, `parse_request_bytes`, and `parse_response_bytes` fail closed with `ERR_MALFORMED_MESSAGE (2)`.
+  - `mtx-host` wraps generated `request_id` values within `1..=MAX_PROTOCOL_INT`.
+  - Julia `MtxProtocol.assert_strict_json_integers` validates raw JSON tokens before relying on `JSON3.read` numeric decoding, and `MtxProtocol.validate_non_negative_protocol_int` enforces the numeric ceiling on decoded values, returning `ERR_MALFORMED_MESSAGE (2)` for envelope fields and `ERR_INVALID_DESCRIPTOR (10)` for tensor descriptor fields.
 
 ## Deterministic ME1 FP32 Test Pattern
 

@@ -62,6 +62,58 @@ using .MtxTensorView
         @test err.code == MtxProtocol.STATUS_ERR_MALFORMED_MESSAGE
     end
 
+    @testset "Signed 64-bit integer boundary contract" begin
+        max_i64 = typemax(Int64)
+        for boundary in (0, max_i64)
+            raw = Vector{UInt8}(codeunits(
+                """{"protocol_major":1,"protocol_minor":0,"request_id":$(boundary),"op":"ping","tensors":[]}""",
+            ))
+            parsed = MtxProtocol.parse_request(raw)
+            @test parsed.request_id == UInt64(boundary)
+        end
+
+        # Direct integer validator rejects values > Int64::MAX even for UInt64/BigInt
+        for bad_val in (UInt64(max_i64) + UInt64(1), typemax(UInt64), BigInt(max_i64) + 1)
+            err = try
+                MtxProtocol.validate_non_negative_protocol_int(bad_val, "test_field")
+                nothing
+            catch e
+                e
+            end
+            @test err isa MtxProtocol.ProtocolException
+            @test err.code == MtxProtocol.STATUS_ERR_MALFORMED_MESSAGE
+        end
+
+        # JSON tokens outside strict 0..=Int64::MAX rejected for request_id
+        for tok in ("9223372036854775808", "18446744073709551615", "-1", "1.0", "1.5", "1e2", "true", "false", "\"1\"", "null")
+            raw = Vector{UInt8}(codeunits(
+                """{"protocol_major":1,"protocol_minor":0,"request_id":$(tok),"op":"ping","tensors":[]}""",
+            ))
+            err = try
+                MtxProtocol.parse_request(raw)
+                nothing
+            catch e
+                e
+            end
+            @test err isa MtxProtocol.ProtocolException
+            @test err.code == MtxProtocol.STATUS_ERR_MALFORMED_MESSAGE
+        end
+
+        # Descriptor dims/strides reject > Int64::MAX, negative, float, bool, string, null
+        for tok in ("9223372036854775808", "18446744073709551615", "-1", "1.0", "1.5", "1e2", "true", "false", "\"1\"", "null")
+            raw_desc = """{"abi_major":1,"abi_minor":0,"region_id":"r","generation":1,"offset_bytes":0,"capacity_bytes":64,"rank":1,"dims":[$(tok)],"strides":[1],"dtype":"f32","access":"read_write","alignment":64}"""
+            err = try
+                MtxProtocol.assert_strict_json_integers(raw_desc)
+                MtxTensorView.validate_descriptor(JSON3.read(raw_desc))
+                nothing
+            catch e
+                e
+            end
+            @test err isa MtxProtocol.ProtocolException
+            @test err.code == MtxProtocol.STATUS_ERR_INVALID_DESCRIPTOR
+        end
+    end
+
     @testset "Descriptor validation" begin
         mk(d::Dict) = JSON3.read(JSON3.write(d))
         base = Dict{String, Any}(

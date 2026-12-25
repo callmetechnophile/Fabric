@@ -98,19 +98,11 @@ function parse_u64_vector(obj, key::Symbol)::Vector{UInt64}
     ))
     out = Vector{UInt64}(undef, length(raw))
     for (i, item) in enumerate(raw)
-        MtxProtocol.is_strict_integer(item) || throw(ProtocolException(
+        out[i] = MtxProtocol.validate_non_negative_protocol_int(
+            item,
+            "descriptor field '$(key)' element",
             MtxProtocol.STATUS_ERR_INVALID_DESCRIPTOR,
-            "descriptor field '$(key)' element must be an integer",
-        ))
-        item < 0 && throw(ProtocolException(
-            MtxProtocol.STATUS_ERR_INVALID_DESCRIPTOR,
-            "descriptor field '$(key)' element must be non-negative",
-        ))
-        item > typemax(UInt64) && throw(ProtocolException(
-            MtxProtocol.STATUS_ERR_INVALID_DESCRIPTOR,
-            "descriptor field '$(key)' element out of UInt64 range",
-        ))
-        out[i] = UInt64(item)
+        )
     end
     return out
 end

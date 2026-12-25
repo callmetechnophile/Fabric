@@ -6,6 +6,10 @@ const PROTOCOL_MAJOR = UInt16(1)
 const PROTOCOL_MINOR = UInt16(0)
 const MAX_FRAME_BYTES = 1_048_576
 const MAX_DIAGNOSTIC_LEN = 1024
+# Signed 64-bit interoperable ceiling (Int64::MAX / 2^63 - 1).
+# JSON3.jl promotes JSON integers > Int64::MAX to Float64, so protocol integers
+# must be strict non-boolean integer values in 0..=MAX_PROTOCOL_INT.
+const MAX_PROTOCOL_INT = UInt64(typemax(Int64))
 
 const STATUS_OK = Int32(0)
 const STATUS_ERR_PROTOCOL_VERSION = Int32(1)
@@ -57,13 +61,29 @@ function is_strict_integer(x)::Bool
     return (x isa Integer) && !(x isa Bool)
 end
 
+function validate_non_negative_protocol_int(
+    val,
+    label::AbstractString,
+    code::Int32=STATUS_ERR_MALFORMED_MESSAGE,
+)::UInt64
+    is_strict_integer(val) || throw(ProtocolException(
+        code,
+        "$(label) must be a strict integer in 0..=$(MAX_PROTOCOL_INT)",
+    ))
+    val < 0 && throw(ProtocolException(
+        code,
+        "$(label) must be non-negative (allowed 0..=$(MAX_PROTOCOL_INT))",
+    ))
+    val > MAX_PROTOCOL_INT && throw(ProtocolException(
+        code,
+        "$(label) exceeds signed 64-bit interoperable limit $(MAX_PROTOCOL_INT)",
+    ))
+    return UInt64(val)
+end
+
 function require_u64(obj, key::Symbol, code::Int32=STATUS_ERR_MALFORMED_MESSAGE)::UInt64
     haskey(obj, key) || throw(ProtocolException(code, "missing field '$(key)'"))
-    val = obj[key]
-    is_strict_integer(val) || throw(ProtocolException(code, "field '$(key)' must be an integer"))
-    val < 0 && throw(ProtocolException(code, "field '$(key)' must be non-negative"))
-    val > typemax(UInt64) && throw(ProtocolException(code, "field '$(key)' out of UInt64 range"))
-    return UInt64(val)
+    return validate_non_negative_protocol_int(obj[key], "field '$(key)'", code)
 end
 
 function require_u16(obj, key::Symbol, code::Int32=STATUS_ERR_MALFORMED_MESSAGE)::UInt16
@@ -131,14 +151,16 @@ function make_response(
     message::AbstractString;
     elements_processed::UInt64=UInt64(0),
 )::Dict{String, Any}
+    safe_req_id = request_id <= MAX_PROTOCOL_INT ? request_id : UInt64(0)
+    safe_elems = elements_processed <= MAX_PROTOCOL_INT ? elements_processed : UInt64(0)
     return Dict{String, Any}(
         "protocol_major" => PROTOCOL_MAJOR,
         "protocol_minor" => PROTOCOL_MINOR,
-        "request_id" => request_id,
+        "request_id" => safe_req_id,
         "status" => status,
         "released" => released,
         "message" => truncate_diagnostic(message),
-        "elements_processed" => elements_processed,
+        "elements_processed" => safe_elems,
     )
 end
 
@@ -148,13 +170,157 @@ function send_response(io::IO, resp::Dict{String, Any})
     return nothing
 end
 
+const ENVELOPE_INT_KEYS = Set([
+    "protocol_major",
+    "protocol_minor",
+    "request_id",
+    "seed",
+])
+const DESCRIPTOR_INT_KEYS = Set([
+    "abi_major",
+    "abi_minor",
+    "generation",
+    "offset_bytes",
+    "capacity_bytes",
+    "rank",
+    "alignment",
+])
+const DESCRIPTOR_INT_ARRAY_KEYS = Set(["dims", "strides"])
+const STRICT_UINT_RE = r"^(0|[1-9][0-9]*)$"
+const MAX_PROTOCOL_INT_STR = "9223372036854775807"
+
+function is_strict_uint_token(tok::AbstractString)::Bool
+    occursin(STRICT_UINT_RE, tok) || return false
+    n = ncodeunits(tok)
+    n < 19 && return true
+    n == 19 && return tok <= MAX_PROTOCOL_INT_STR
+    return false
+end
+
+function strict_int_slot(stack::Vector{Tuple{Symbol, Bool, Union{String, Nothing}}})
+    isempty(stack) && return nothing
+    kind, awaiting_key, key = stack[end]
+    if kind === :object && !awaiting_key && key !== nothing
+        if key in ENVELOPE_INT_KEYS
+            return (key, STATUS_ERR_MALFORMED_MESSAGE, key == "seed")
+        elseif key in DESCRIPTOR_INT_KEYS
+            return (key, STATUS_ERR_INVALID_DESCRIPTOR, false)
+        end
+    elseif kind === :array && key !== nothing && (key in DESCRIPTOR_INT_ARRAY_KEYS)
+        return ("$(key)[]", STATUS_ERR_INVALID_DESCRIPTOR, false)
+    end
+    return nothing
+end
+
+function read_json_string_token(bytes::Vector{UInt8}, i::Int)::Tuple{String, Int}
+    n = length(bytes)
+    start = i + 1
+    j = start
+    while j <= n
+        b = bytes[j]
+        if b == UInt8('\\')
+            j += 2
+            continue
+        elseif b == UInt8('"')
+            return (String(bytes[start:(j - 1)]), j + 1)
+        end
+        j += 1
+    end
+    throw(ProtocolException(STATUS_ERR_MALFORMED_MESSAGE, "unterminated JSON string"))
+end
+
+"""
+Validates raw JSON tokens for all MTX integer fields *before* relying on `JSON3.read`
+numeric decoding, because `JSON3.jl` converts `1.0` and `1e2` to `Int64` and values
+`> Int64::MAX` to `Float64`.
+"""
+function assert_strict_json_integers(text::AbstractString)
+    bytes = Vector{UInt8}(codeunits(text))
+    n = length(bytes)
+    i = 1
+    # (kind, awaiting_key, key)
+    stack = Tuple{Symbol, Bool, Union{String, Nothing}}[]
+    while i <= n
+        b = bytes[i]
+        if b == UInt8(' ') || b == UInt8('\t') || b == UInt8('\r') || b == UInt8('\n')
+            i += 1
+        elseif b == UInt8('{')
+            slot = strict_int_slot(stack)
+            slot !== nothing && throw(ProtocolException(slot[2], "field '$(slot[1])' must be a strict JSON integer"))
+            push!(stack, (:object, true, nothing))
+            i += 1
+        elseif b == UInt8('}')
+            isempty(stack) || pop!(stack)
+            i += 1
+        elseif b == UInt8('[')
+            slot = strict_int_slot(stack)
+            slot !== nothing && throw(ProtocolException(slot[2], "field '$(slot[1])' must be a strict JSON integer"))
+            arr_key = if !isempty(stack) && stack[end][1] === :object && !stack[end][2]
+                stack[end][3]
+            else
+                nothing
+            end
+            push!(stack, (:array, false, arr_key))
+            i += 1
+        elseif b == UInt8(']')
+            isempty(stack) || pop!(stack)
+            i += 1
+        elseif b == UInt8(':')
+            if !isempty(stack) && stack[end][1] === :object
+                stack[end] = (:object, false, stack[end][3])
+            end
+            i += 1
+        elseif b == UInt8(',')
+            if !isempty(stack) && stack[end][1] === :object
+                stack[end] = (:object, true, nothing)
+            end
+            i += 1
+        elseif b == UInt8('"')
+            str, next_i = read_json_string_token(bytes, i)
+            if !isempty(stack) && stack[end][1] === :object && stack[end][2]
+                stack[end] = (:object, true, str)
+            else
+                slot = strict_int_slot(stack)
+                slot !== nothing && throw(ProtocolException(
+                    slot[2],
+                    "field '$(slot[1])' must be a strict JSON integer, got string",
+                ))
+            end
+            i = next_i
+        else
+            tok_start = i
+            while i <= n
+                c = bytes[i]
+                if c == UInt8(' ') || c == UInt8('\t') || c == UInt8('\r') || c == UInt8('\n') ||
+                   c == UInt8(',') || c == UInt8('}') || c == UInt8(']')
+                    break
+                end
+                i += 1
+            end
+            tok = String(bytes[tok_start:(i - 1)])
+            slot = strict_int_slot(stack)
+            if slot !== nothing
+                label, code, allow_null = slot
+                if !(allow_null && tok == "null") && !is_strict_uint_token(tok)
+                    throw(ProtocolException(
+                        code,
+                        "field '$(label)' must be a strict integer in 0..=$(MAX_PROTOCOL_INT_STR), got '$(tok)'",
+                    ))
+                end
+            end
+        end
+    end
+    return nothing
+end
+
 function parse_request(payload::Vector{UInt8})
     isvalid(String, payload) || throw(ProtocolException(
         STATUS_ERR_MALFORMED_MESSAGE,
         "request payload is not valid UTF-8",
     ))
+    text = String(payload)
     obj = try
-        JSON3.read(String(payload))
+        JSON3.read(text)
     catch err
         throw(ProtocolException(STATUS_ERR_MALFORMED_MESSAGE, "invalid JSON: $(err)"))
     end
@@ -167,6 +333,7 @@ function parse_request(payload::Vector{UInt8})
             throw(ProtocolException(STATUS_ERR_MALFORMED_MESSAGE, "unknown field '$(k)'"))
         end
     end
+    assert_strict_json_integers(text)
     pmaj = require_u16(obj, :protocol_major)
     _pmin = require_u16(obj, :protocol_minor)
     req_id = require_u64(obj, :request_id)
@@ -175,6 +342,9 @@ function parse_request(payload::Vector{UInt8})
             STATUS_ERR_PROTOCOL_VERSION,
             "unsupported protocol_major $(pmaj) (expected $(PROTOCOL_MAJOR))",
         ))
+    end
+    if haskey(obj, :seed) && obj[:seed] !== nothing
+        validate_non_negative_protocol_int(obj[:seed], "field 'seed'", STATUS_ERR_MALFORMED_MESSAGE)
     end
     op = require_string(obj, :op)
     return (obj=obj, request_id=req_id, op=op)
