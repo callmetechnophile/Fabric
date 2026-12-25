@@ -138,17 +138,13 @@ Initial limits:
 - Base alignment: at least 64 bytes for owned tensor buffers.
 - Dimension/stride arithmetic must be overflow-checked before address calculation.
 
-For an element at indices (i_0,ldots,i_{r-1}), the element offset is:
+For indices (i0, ..., i[r-1]), the element offset is:
 
-[
-o = sum_{k=0}^{r-1} i_k s_k
-]
+`element_offset = sum(i[k] * stride[k])`
 
-and the byte address within the mapped region is:
+The byte address within the mapped region is:
 
-[
-p = p_{base} + offset_{bytes} + o\cdot sizeof(FP32)
-]
+`address = mapped_base + offset_bytes + element_offset * sizeof(float32)`
 
 Every access must be proven to remain within `capacity_bytes`.
 
@@ -190,10 +186,9 @@ Initial operator set:
 
 For softmax, use a numerically stable implementation:
 
-[
-m=max_i x_i,qquad
-y_i=rac{e^{x_i-m}}{sum_j e^{x_j-m}}
-]
+`m = max(x)`
+
+`y[i] = exp(x[i] - m) / sum(exp(x[j] - m))`
 
 For LayerNorm, define the normalized axis, epsilon, population-variance convention and learnable scale/offset explicitly. V0.1 uses the last feature axis unless an operator argument says otherwise.
 
@@ -212,27 +207,15 @@ Pin compatible package versions in `Project.toml` and `Manifest.toml`. Confirm A
 
 ### 5.2 Required gradient rules
 
-For matrix multiplication (C=AB):
+For matrix multiplication C = A × B, with upstream gradient G = dL/dC:
 
-[
-rac{partial mathcal L}{partial A}
-=
-rac{partial mathcal L}{partial C}B^T
-]
+`dL/dA = G × transpose(B)`
 
-[
-rac{partial mathcal L}{partial B}
-=
-A^Trac{partial mathcal L}{partial C}
-]
+`dL/dB = transpose(A) × G`
 
-For softmax (y=softmax(x)), with upstream gradient (g):
+For softmax y = softmax(x), with upstream gradient g:
 
-[
-rac{partial mathcal L}{partial x_i}
-=
-y_ileft(g_i-sum_j g_jy_jight)
-]
+`dL/dx[i] = y[i] * (g[i] - sum(g[j] * y[j]))`
 
 For elementwise addition (C=A+B), both input gradients equal the upstream gradient, with reduction rules if broadcasting is later introduced. Broadcasting is out of scope for the first operator slice.
 
