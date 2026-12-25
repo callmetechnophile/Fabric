@@ -1,0 +1,13 @@
+[package]
+name = "mtx-host"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+libc = { workspace = true }
+mtx-protocol = { workspace = true }
+mtx-shm = { workspace = true }
+mtx-tensor = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
