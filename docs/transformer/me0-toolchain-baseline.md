@@ -26,10 +26,12 @@
 | `python3` | OK | `3.13.5` | Used for ME0 IPC/SHM probe |
 | `git` | OK | `2.47.3` | Installed |
 | `julia` | OK (verified) | `1.11.9` at `/mnt/d/Packages/julia/julia-1.11.9` | Installed user-local (SHA-256 verified, not in Debian trixie `apt`); `JULIA_DEPOT_PATH=/mnt/d/Packages/julia-depot` |
-| `gfortran` | **MISSING (deferred to ME2)** | Debian trixie candidate `4:14.2.0-1` | `sudo -n` requires a password; install manually before ME2 |
-| `libopenblas-dev` | Missing (deferred to ME2/ME3) | Debian trixie candidate `0.3.29+ds-3` | Optional for ME1 |
-| `liblapack-dev` | Missing (deferred to ME2/ME3) | Debian trixie candidate `3.12.1-6` | Optional for ME1 |
-| `ninja-build`, `file`, `strace` | Missing (optional) | `ninja-build` candidate `1.12.1-1` | Optional diagnostics |
+| `gfortran` | OK (verified) | `GNU Fortran (Debian 14.2.0-19) 14.2.0` (`4:14.2.0-1`) | `.deb` cached in `/mnt/d/Packages/apt-archives`; `BIND(C)` shared-lib + Julia `ccall` probe passed |
+| `libopenblas-dev` | OK | `0.3.29+ds-3` (`pkg-config`: `0.3.29`) | Provides `libopenblas.so`, `libblas.so.3`, `liblapack.so.3` via `openblas-pthread` alternatives |
+| `liblapack-dev` | OK | `3.12.1-6` | Installed alongside OpenBLAS |
+| `file` | OK | `5.46` | ELF inspection verified |
+| `strace` | OK | `6.13` | Syscall diagnostics available |
+| `ninja-build` | Missing (optional) | `ninja-build` candidate `1.12.1-1` | Optional (`cmake` `3.31.6` + `make` already installed) |
 
 ## 3. Dependency Decisions
 
@@ -50,13 +52,13 @@ Executed in Debian 13 WSL2 before implementation (all temporary files removed):
 - `AF_UNIX` `SOCK_STREAM`: private directory under `/tmp` (`0o700`), socket mode `0o600`, client/server round-trip **PASSED** (`UDS_OK: mode=0o600`). `/run/user/1000` is also present.
 - `/mnt/d` (WSL `9p`/drvfs) is **excluded** from shared-memory backing files and Unix domain sockets.
 
-## 5. Pending User Action Before ME2
+## 5. Fortran `BIND(C)` & Julia `ccall` Baseline Probe
 
-`gfortran` (and optionally `libopenblas-dev`, `liblapack-dev`, `file`, `strace`) requires `sudo` in Debian WSL2:
+Verified in Debian 13 WSL2 using a temporary `/tmp/mtx-me0-ftn-*` probe (removed on exit; no ME2 repo code added):
 
-```bash
-wsl -d Debian -- sudo apt-get update
-wsl -d Debian -- sudo apt-get install -y gfortran libopenblas-dev liblapack-dev file strace
-```
+- Compiled a minimal `ISO_C_BINDING` / `BIND(C, name="mtx_probe_add")` shared library with `gfortran -shared -fPIC -O2 -Wall -Wextra`.
+- `file` / `readelf -h`: `ELF 64-bit LSB shared object, x86-64, version 1 (SYSV)`.
+- `nm -D --defined-only`: exported `T mtx_probe_add`.
+- Julia `1.11.9` `Libdl.dlopen` + `ccall` returned `Float32(3.75)` (`JULIA_FORTRAN_BIND_C_OK: 3.75`).
 
-ME1 (Rust ↔ Julia transport) does not depend on `gfortran`.
+All ME0 toolchain prerequisites (Rust `1.100.1`, Julia `1.11.9`, GFortran `14.2.0`, OpenBLAS `0.3.29`, LAPACK `3.12.1`, CMake `3.31.6`, GNU Binutils `2.44`, `file` `5.46`, `strace` `6.13`) are now verified and ready for ME2 authorization.
