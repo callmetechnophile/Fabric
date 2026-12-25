@@ -5,7 +5,7 @@
 **Documentation branch:** `docs/multilanguage-transformer-architecture`  
 **Architecture baseline:** `docs/transformer/architecture.md`  
 **Version:** 0.1.0  
-**Status:** Proposed implementation specification — no executable implementation is implied  
+**Status:** Canonical first implementation architecture — approved baseline; implementation not yet started  
 **Target:** Linux x86-64, ELF64, System V AMD64 ABI  
 **Initial precision:** FP32  
 **Initial hardware:** CPU only
@@ -41,7 +41,7 @@ The engine is not a general-purpose tensor framework in V0.1. It is a deliberate
 
 Julia owns the differentiable mathematical computation. Rust owns the application/runtime lifecycle. Fortran owns selected low-level numerical implementations. Do not duplicate responsibilities without a documented reference or benchmark reason.
 
-### 2.2 Julia process model — proposed revision
+### 2.2 Julia process model — canonical baseline
 
 The earlier architecture document proposed embedding Julia in the Rust process. The current mathematical-engine proposal selects a **separate, long-lived Julia worker process**.
 
@@ -56,7 +56,7 @@ Trade-offs:
 - More complex shared-memory lifecycle and synchronization.
 - A pointer in one process is never valid as a pointer in another process.
 
-This is a proposed architecture revision. Before implementation, record it as an Architecture Decision Record and reconcile the conflicting embedded-runtime statement in `architecture.md`. Do not silently treat the old and new models as equivalent.
+This separate-worker architecture is the canonical MTX V0.1 baseline. The earlier embedded-Julia proposal is archived under `docs/transformer/archive/`. Do not reactivate it unless the architecture is explicitly revised through a new ADR.
 
 ### 2.3 Data plane and control plane
 
@@ -690,10 +690,9 @@ Stop after ME2. Do not begin mathematical operator implementation, AD, attention
 | Runtime/package version drift | Pin toolchains and package manifests |
 | Scope creep into compiler work | Isolated `transformer/` tree and protected FABRIC baseline |
 
-Open decisions before implementation:
-1. Approve the separate Julia worker architecture as a revision to the embedded-runtime proposal.
-2. Confirm `/dev/shm`-backed files as the initial Linux shared-memory mechanism.
-3. Confirm the initial Julia AD stack (`Zygote` + `ChainRulesCore`) after a minimal compatibility probe.
-4. Confirm whether BLAS is available in the target environment or whether the first Fortran matmul should be a correctness-only kernel.
+Implementation-time validation items:
+1. Validate `/dev/shm`-backed files as the initial Linux shared-memory mechanism; retain the shared-memory data-plane contract if the mechanism must change.
+2. Confirm the initial Julia AD stack (`Zygote` + `ChainRulesCore`) through a minimal compatibility probe and pin versions.
+3. Inspect BLAS availability and benchmark against a correctness reference before selecting the matrix multiplication backend.
 
-These decisions must be resolved by evidence or explicit approval before the relevant implementation milestone.
+These are implementation choices within the approved architecture, not competing architecture baselines.
