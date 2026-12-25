@@ -179,14 +179,14 @@ Initial operator set:
 
 | Operator | Forward definition | Initial owner |
 |---|---|---|
-| Add | (C=A+B) | Fortran kernel + Julia wrapper |
-| Multiply | (C=Aodot B) | Fortran kernel + Julia wrapper |
-| MatMul | (C=AB) | Fortran/BLAS + Julia wrapper |
-| Sum | (y=sum_i x_i) | Fortran kernel + Julia wrapper |
-| Softmax | (y_i=e^{x_i}/sum_j e^{x_j}) | Fortran kernel + Julia wrapper |
+| Add | C = A + B | Fortran kernel + Julia wrapper |
+| Multiply | C = A elementwise-multiplied-by B | Fortran kernel + Julia wrapper |
+| MatMul | C = A × B | Fortran/BLAS + Julia wrapper |
+| Sum | y = sum(x[i]) | Fortran kernel + Julia wrapper |
+| Softmax | y[i] = exp(x[i]) / sum(exp(x[j])) | Fortran kernel + Julia wrapper |
 | LayerNorm | Normalize over configured feature axis | Fortran kernel + Julia wrapper |
 | Transpose | Stride/dimension view transformation | Julia metadata operation |
-| Attention | (mathrm{softmax}(QK^T/sqrt{d_k})V) | Julia composition + Fortran kernels |
+| Attention | softmax((Q × transpose(K)) / sqrt(d_k)) × V | Julia composition + Fortran kernels |
 
 For softmax, use a numerically stable implementation:
 
@@ -451,9 +451,7 @@ Exit gate:
 
 Implement:
 
-[
-Attention(Q,K,V)=softmaxleft(rac{QK^T}{sqrt{d_k}}+Might)V
-]
+`Attention(Q,K,V) = softmax((Q × transpose(K)) / sqrt(d_k) + mask) × V`
 
 Tasks:
 - Query/key score calculation.
